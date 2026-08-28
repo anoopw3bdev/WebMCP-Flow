@@ -2,10 +2,13 @@
 
 `flowStore.ts` — the canvas state, a vanilla Zustand store.
 
-Single source of truth for `nodes` / `edges` plus the graph
-mutations (`addNode`, `updateNodeConfig`, `deleteNode`,
-`onNodesChange` / `onEdgesChange` / `onConnect`). Consumed by the
-canvas, shape sidebar, and config panel; the WebMCP agent will drive
-the same actions in the next step.
+Holds multiple flows keyed by id (`flows`), an ordered `flowOrder` for
+the tab bar, and `activeFlowId`. Every graph mutation (`addNode`,
+`addEdge`, `moveNode`, `updateNodeConfig`, `deleteNode`,
+`onNodesChange` / `onEdgesChange` / `onConnect`, `clearActiveFlow`)
+operates on the active flow only. Tab actions: `createFlow`,
+`closeFlow`, `renameFlow`, `setActiveFlow`.
 
-Initial state lives in [`../data/initialFlow.ts`](../data/initialFlow.ts).
+Consumed by the canvas, shape sidebar, config panel, tab bar, and the
+WebMCP tools. New flows start empty. All flows plus the active tab are
+persisted to localStorage.

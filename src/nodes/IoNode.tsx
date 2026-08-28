@@ -1,8 +1,12 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { AgentBadge } from './AgentBadge'
 import type { IoNode as IoNodeType } from './types'
+import { useAgentEditGlow } from './useAgentEditGlow'
 
 /* Parallelogram: skew the shell, un-skew the content. */
 export function IoNode({ data, selected }: NodeProps<IoNodeType>) {
+  const agentGlow = useAgentEditGlow(data.lastEditedBy, data.lastEditedAt)
+
   return (
     <div className="relative">
       <div
@@ -11,6 +15,7 @@ export function IoNode({ data, selected }: NodeProps<IoNodeType>) {
           'border-border',
           'hover:shadow-lg hover:shadow-black/40',
           selected ? 'ring-2 ring-accent' : '',
+          agentGlow ? 'node-agent-glow' : '',
         ].join(' ')}
       >
         <div className="skew-x-12 text-center">
@@ -23,6 +28,8 @@ export function IoNode({ data, selected }: NodeProps<IoNodeType>) {
           )}
         </div>
       </div>
+
+      {agentGlow && <AgentBadge />}
 
       <Handle type="target" position={Position.Top} className="flow-handle" />
       <Handle type="source" position={Position.Bottom} className="flow-handle" />

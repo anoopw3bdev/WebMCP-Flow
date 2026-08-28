@@ -7,10 +7,16 @@ import {
   useReactFlow,
 } from '@xyflow/react'
 import { useCallback, type DragEvent } from 'react'
+import { edgeTypes } from '../edges'
 import { nodeTypes } from '../nodes'
 import { DND_MIME, defaultLabelFor } from '../nodes/shapeCatalog'
 import type { FlowNodeType } from '../nodes/types'
-import { useFlowStore } from '../store/flowStore'
+import {
+  useActiveEdges,
+  useActiveFlowId,
+  useActiveNodes,
+  useFlowStore,
+} from '../store/flowStore'
 import { useCanvasTools } from '../webmcp/useCanvasTools'
 
 const NODE_TYPES: FlowNodeType[] = [
@@ -25,8 +31,9 @@ const isFlowNodeType = (value: string): value is FlowNodeType =>
   (NODE_TYPES as string[]).includes(value)
 
 export function FlowCanvas() {
-  const nodes = useFlowStore((s) => s.nodes)
-  const edges = useFlowStore((s) => s.edges)
+  const activeFlowId = useActiveFlowId()
+  const nodes = useActiveNodes()
+  const edges = useActiveEdges()
   const onNodesChange = useFlowStore((s) => s.onNodesChange)
   const onEdgesChange = useFlowStore((s) => s.onEdgesChange)
   const onConnect = useFlowStore((s) => s.onConnect)
@@ -62,9 +69,11 @@ export function FlowCanvas() {
 
   return (
     <ReactFlow
+      key={activeFlowId}
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}

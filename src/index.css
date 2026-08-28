@@ -95,6 +95,7 @@ body {
 .react-flow__edge-path {
   stroke: #3a3d46;
   stroke-width: 1.5;
+  transition: stroke 0.25s ease, stroke-width 0.25s ease;
 }
 
 .react-flow__edge.selected .react-flow__edge-path,
@@ -104,4 +105,87 @@ body {
 
 .react-flow__connectionline {
   stroke: var(--color-accent);
+}
+
+/* ---------------------------------------------------------------- */
+/* Agent-edit treatment — deliberately unlike selection (crisp teal */
+/* ring) or hover (soft black shadow): a pulsing amber glow + badge. */
+/* ---------------------------------------------------------------- */
+
+/* Node glow. `border-radius: inherit` keeps the box-shadow ring the  */
+/* right shape (pill / rounded rect / rotated diamond / parallelogram). */
+.node-agent-glow {
+  border-radius: inherit;
+  animation: node-agent-glow 2.2s ease-out;
+}
+
+@keyframes node-agent-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 166, 35, 0);
+  }
+  12% {
+    box-shadow:
+      0 0 0 3px rgba(245, 166, 35, 0.5),
+      0 0 22px 7px rgba(245, 166, 35, 0.55);
+  }
+  34% {
+    box-shadow:
+      0 0 0 2px rgba(245, 166, 35, 0.22),
+      0 0 12px 3px rgba(245, 166, 35, 0.28);
+  }
+  56% {
+    box-shadow:
+      0 0 0 3px rgba(245, 166, 35, 0.42),
+      0 0 20px 6px rgba(245, 166, 35, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 166, 35, 0);
+  }
+}
+
+/* Corner badge — fades itself out toward the end of the window. */
+.agent-edit-badge {
+  animation: agent-badge 2.2s ease-out forwards;
+}
+
+@keyframes agent-badge {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.7);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* Edge added by the agent: marching-ants amber dash for the window. */
+.react-flow__edge-path.edge-agent-fresh {
+  stroke: var(--color-agent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  animation: edge-dash-flow 0.55s linear infinite;
+}
+
+@keyframes edge-dash-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node-agent-glow,
+  .agent-edit-badge,
+  .react-flow__edge-path.edge-agent-fresh {
+    animation-duration: 1ms;
+    animation-iteration-count: 1;
+  }
 }

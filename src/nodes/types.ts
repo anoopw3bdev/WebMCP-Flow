@@ -1,34 +1,41 @@
 import type { Node } from '@xyflow/react'
 
-/* The five custom node kinds understood by the canvas + (later) the agent. */
-export type FlowNodeType =
-  | 'start_end'
-  | 'process'
-  | 'decision'
-  | 'io'
-  | 'note'
+/* The five custom node kinds understood by the canvas + the agent. */
+export type FlowNodeType = 'start_end' | 'process' | 'decision' | 'io' | 'note'
 
-export type StartEndData = {
+/* Who last touched a node/edge — drives the agent-edit glow treatment. */
+export type EditSource = 'agent' | 'user'
+
+/* How long the agent-edit glow / badge stays up after the change. */
+export const AGENT_EDIT_WINDOW_MS = 2200
+
+/* Attached to node data (and edge data) by the store's mutation actions. */
+export type EditMeta = {
+  lastEditedBy?: EditSource | null
+  lastEditedAt?: number | null
+}
+
+export type StartEndData = EditMeta & {
   label: string
   variant: 'start' | 'end'
 }
 
-export type ProcessData = {
+export type ProcessData = EditMeta & {
   label: string
   description?: string
 }
 
-export type DecisionData = {
+export type DecisionData = EditMeta & {
   label: string
   condition?: string
 }
 
-export type IoData = {
+export type IoData = EditMeta & {
   label: string
   description?: string
 }
 
-export type NoteData = {
+export type NoteData = EditMeta & {
   label: string
 }
 

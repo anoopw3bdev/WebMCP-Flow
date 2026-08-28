@@ -1,13 +1,13 @@
 import type { XYPosition } from '@xyflow/react'
-import { useFlowStore } from '../store/flowStore'
+import { getActiveFlow, useFlowStore } from '../store/flowStore'
 import type { FlowNode, FlowNodeType } from '../nodes/types'
 import { toolResult } from './types'
 import { useWebMCPTool } from './useWebMCPTool'
 
 /*
  * Registers the canvas as a set of WebMCP tools. Every tool calls the
- * exact same Zustand actions the UI uses — no parallel logic — so an
- * agent and a human are editing one shared graph.
+ * exact same Zustand actions the UI uses — no parallel logic — and all
+ * of them operate on the *currently active* flow (the visible tab).
  *
  * There is no separate context channel in the current WebMCP spec, so
  * each `description` carries what the agent needs: the five node types
@@ -29,9 +29,17 @@ const TYPES_SENTENCE =
   '"io" (parallelogram; optional data.description), ' +
   '"note" (dashed box, annotation only — cannot be connected).'
 
+const ACTIVE_FLOW_NOTE =
+  'All canvas tools act on the currently active/visible flow tab only, ' +
+  'never other tabs.'
+
 function serializeFlow() {
-  const { nodes, edges } = useFlowStore.getState()
+  const state = useFlowStore.getState()
+  const flow = state.flows[state.activeFlowId]
+  const nodes = flow?.nodes ?? []
+  const edges = flow?.edges ?? []
   return {
+    flow: { id: state.activeFlowId, name: flow?.name ?? null },
     nodes: nodes.map((n) => {
       const data = n.data as Record<string, unknown>
       const { label, lastEditedBy: _b, lastEditedAt: _a, ...config } = data
@@ -41,6 +49,8 @@ function serializeFlow() {
         label,
         config,
         position: n.position,
+        // Present only on the node(s) the user has selected on the canvas.
+        ...(n.selected ? { selected: true } : {}),
       }
     }),
     edges: edges.map((e) => ({
@@ -54,18 +64,56 @@ function serializeFlow() {
 }
 
 const findNode = (id: unknown): FlowNode | undefined =>
-  useFlowStore.getState().nodes.find((n) => n.id === id)
+  getActiveFlow()?.nodes.find((n) => n.id === id)
+
+/* Relative placement helpers for add_node. */
+type Direction = 'below' | 'above' | 'left' | 'right'
+const DIRECTIONS: Direction[] = ['below', 'above', 'left', 'right']
+const STEP_X = 260
+const STEP_Y = 170
+
+function offsetFrom(anchor: XYPosition, direction: Direction): XYPosition {
+  switch (direction) {
+    case 'above':
+      return { x: anchor.x, y: anchor.y - STEP_Y }
+    case 'left':
+      return { x: anchor.x - STEP_X, y: anchor.y }
+    case 'right':
+      return { x: anchor.x + STEP_X, y: anchor.y }
+    case 'below':
+    default:
+      return { x: anchor.x, y: anchor.y + STEP_Y }
+  }
+}
+
+/* Nudge diagonally until the spot isn't stacked on an existing node. */
+function freeSpot(pos: XYPosition, nodes: FlowNode[]): XYPosition {
+  const clash = (q: XYPosition) =>
+    nodes.some(
+      (n) =>
+        Math.abs(n.position.x - q.x) < 48 && Math.abs(n.position.y - q.y) < 48,
+    )
+  let p = { ...pos }
+  for (let i = 0; i < 20 && clash(p); i += 1) {
+    p = { x: p.x + 36, y: p.y + 36 }
+  }
+  return p
+}
 
 export function useCanvasTools() {
   useWebMCPTool({
     name: 'get_flow_state',
     description:
-      'Return the entire flowchart as { nodes, edges }. Each node has id, ' +
-      'type, label, config (type-specific fields like description / ' +
-      'condition / variant), and position {x,y}. Each edge has id, source, ' +
-      'target, and sourceHandle/targetHandle (sourceHandle is "yes" or ' +
-      '"no" for edges leaving a decision node, otherwise null). Call this ' +
-      'first and after any change to see current state. ' +
+      'Return the currently active/visible flow as { flow, nodes, edges } ' +
+      '— this is one tab only, not every flow. `flow` is { id, name }. ' +
+      'Each node has id, type, label, config (type-specific fields like ' +
+      'description / condition / variant), and position {x,y}. A node the ' +
+      'user has selected on the canvas also has `selected: true` — use it ' +
+      'as the anchor when the user refers to "the selected node" (there ' +
+      'may be none, or more than one). Each edge has id, source, target, ' +
+      'and sourceHandle/targetHandle (sourceHandle is "yes" or "no" for ' +
+      'edges leaving a decision node, otherwise null). Call this first and ' +
+      'after any change to see current state. ' +
       TYPES_SENTENCE,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     execute: () => toolResult(serializeFlow()),
@@ -74,11 +122,19 @@ export function useCanvasTools() {
   useWebMCPTool({
     name: 'add_node',
     description:
-      'Add a new node to the canvas. ' +
+      'Add a new node to the active flow. ' +
       TYPES_SENTENCE +
-      ' `label` is the visible title. `position` is optional canvas ' +
-      'coordinates {x,y}; omit to drop at the origin and move it later ' +
-      'with move_node. Returns { success, nodeId }.',
+      ' `label` is the visible title. Placement, in priority order: ' +
+      '(1) explicit `position` {x,y} in canvas coords; ' +
+      '(2) `near` (a node id) with optional `direction` ' +
+      '("below" default | "above" | "left" | "right") — placed one step ' +
+      'from that node and nudged clear of overlaps; ' +
+      '(3) if neither is given and exactly one node is selected, placed ' +
+      'below the selected node; ' +
+      '(4) otherwise the canvas origin. ' +
+      'Returns { success, nodeId }, or { success: false, error } if ' +
+      '`near` refers to a missing node. ' +
+      ACTIVE_FLOW_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -89,6 +145,8 @@ export function useCanvasTools() {
           properties: { x: { type: 'number' }, y: { type: 'number' } },
           required: ['x', 'y'],
         },
+        near: { type: 'string' },
+        direction: { type: 'string', enum: DIRECTIONS },
       },
       required: ['type', 'label'],
       additionalProperties: false,
@@ -96,10 +154,34 @@ export function useCanvasTools() {
     execute: (args) => {
       const type = args.type as FlowNodeType
       const label = args.label as string
-      const position = args.position as XYPosition | undefined
+      const explicit = args.position as XYPosition | undefined
+      const near = args.near as string | undefined
+      const direction = (args.direction as Direction | undefined) ?? 'below'
+
+      let position = explicit
+      if (!position) {
+        const nodes = getActiveFlow()?.nodes ?? []
+        let anchor: FlowNode | undefined
+        if (near !== undefined) {
+          anchor = nodes.find((n) => n.id === near)
+          if (!anchor) {
+            return toolResult(
+              { success: false, error: `Node "${near}" not found.` },
+              true,
+            )
+          }
+        } else {
+          const selected = nodes.filter((n) => n.selected)
+          if (selected.length === 1) anchor = selected[0]
+        }
+        if (anchor) {
+          position = freeSpot(offsetFrom(anchor.position, direction), nodes)
+        }
+      }
+
       const nodeId = useFlowStore
         .getState()
-        .addNode(type, position, { label })
+        .addNode(type, position, { label }, 'agent')
       return toolResult({ success: true, nodeId })
     },
   })
@@ -107,12 +189,12 @@ export function useCanvasTools() {
   useWebMCPTool({
     name: 'connect_nodes',
     description:
-      'Draw a directed edge from one node to another (source → target). ' +
-      'For a decision node source, pass sourceHandle "yes" or "no" to pick ' +
-      'the branch; leave it out for any other node type. Note nodes cannot ' +
-      'be connected. If either node id no longer exists the call returns ' +
-      '{ success: false, error } rather than throwing. Returns ' +
-      '{ success: true } on success.',
+      'Draw a directed edge from one node to another (source → target) ' +
+      'in the active flow. For a decision node source, pass sourceHandle ' +
+      '"yes" or "no" to pick the branch; leave it out for any other node ' +
+      'type. Note nodes cannot be connected. If either node id no longer ' +
+      'exists the call returns { success: false, error } rather than ' +
+      'throwing. Returns { success: true } on success.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -140,7 +222,9 @@ export function useCanvasTools() {
           true,
         )
       }
-      useFlowStore.getState().addEdge(sourceId, targetId, sourceHandle)
+      useFlowStore
+        .getState()
+        .addEdge(sourceId, targetId, sourceHandle, 'agent')
       return toolResult({ success: true })
     },
   })
@@ -148,10 +232,10 @@ export function useCanvasTools() {
   useWebMCPTool({
     name: 'move_node',
     description:
-      'Reposition a node. `position` is absolute canvas coordinates ' +
-      '{x,y} (same space as get_flow_state positions and node width/height ' +
-      '~160–200px). Returns { success: false, error } if the node id does ' +
-      'not exist, otherwise { success: true }.',
+      'Reposition a node in the active flow. `position` is absolute ' +
+      'canvas coordinates {x,y} (same space as get_flow_state positions ' +
+      'and node width/height ~160–200px). Returns { success: false, error } ' +
+      'if the node id does not exist, otherwise { success: true }.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -174,7 +258,7 @@ export function useCanvasTools() {
           true,
         )
       }
-      useFlowStore.getState().moveNode(nodeId, position)
+      useFlowStore.getState().moveNode(nodeId, position, 'agent')
       return toolResult({ success: true })
     },
   })
@@ -182,12 +266,12 @@ export function useCanvasTools() {
   useWebMCPTool({
     name: 'update_node_config',
     description:
-      'Merge fields into a node\'s data. Use "label" to rename; ' +
-      '"description" for process/io; "condition" for decision (the text ' +
-      'shown under the diamond, e.g. "latency > 2s"); "variant" ("start" ' +
-      'or "end") for start_end. Only the keys you pass are changed. ' +
-      'Returns { success: false, error } if the node id does not exist, ' +
-      'otherwise { success: true }.',
+      "Merge fields into a node's data in the active flow. Use \"label\" " +
+      'to rename; "description" for process/io; "condition" for decision ' +
+      '(the text shown under the diamond, e.g. "latency > 2s"); "variant" ' +
+      '("start" or "end") for start_end. Only the keys you pass are ' +
+      'changed. Returns { success: false, error } if the node id does not ' +
+      'exist, otherwise { success: true }.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -206,7 +290,7 @@ export function useCanvasTools() {
           true,
         )
       }
-      useFlowStore.getState().updateNodeConfig(nodeId, config)
+      useFlowStore.getState().updateNodeConfig(nodeId, config, 'agent')
       return toolResult({ success: true })
     },
   })
@@ -214,9 +298,9 @@ export function useCanvasTools() {
   useWebMCPTool({
     name: 'delete_node',
     description:
-      'Remove a node and every edge attached to it. Returns ' +
-      '{ success: false, error } if the node id does not exist, otherwise ' +
-      '{ success: true }.',
+      'Remove a node and every edge attached to it, in the active flow. ' +
+      'Returns { success: false, error } if the node id does not exist, ' +
+      'otherwise { success: true }.',
     inputSchema: {
       type: 'object',
       properties: { nodeId: { type: 'string' } },

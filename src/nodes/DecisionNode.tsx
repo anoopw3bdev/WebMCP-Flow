@@ -1,5 +1,7 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { AgentBadge } from './AgentBadge'
 import type { DecisionNode as DecisionNodeType } from './types'
+import { useAgentEditGlow } from './useAgentEditGlow'
 
 /*
  * Diamond: a rotated square sits behind un-rotated content.
@@ -7,6 +9,8 @@ import type { DecisionNode as DecisionNodeType } from './types'
  * diamond's points — target at top, "Yes" at bottom, "No" at right.
  */
 export function DecisionNode({ data, selected }: NodeProps<DecisionNodeType>) {
+  const agentGlow = useAgentEditGlow(data.lastEditedBy, data.lastEditedAt)
+
   return (
     <div className="relative h-40 w-40">
       <div
@@ -15,6 +19,7 @@ export function DecisionNode({ data, selected }: NodeProps<DecisionNodeType>) {
           'border-border',
           'hover:shadow-lg hover:shadow-black/40',
           selected ? 'ring-2 ring-accent' : '',
+          agentGlow ? 'node-agent-glow' : '',
         ].join(' ')}
       />
 
@@ -27,6 +32,8 @@ export function DecisionNode({ data, selected }: NodeProps<DecisionNodeType>) {
           <span className="mt-0.5 text-xs text-muted">{data.condition}</span>
         )}
       </div>
+
+      {agentGlow && <AgentBadge position="right-3 top-3" />}
 
       <Handle type="target" position={Position.Top} className="flow-handle" />
 
