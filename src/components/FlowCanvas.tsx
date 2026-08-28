@@ -11,6 +11,7 @@ import { nodeTypes } from '../nodes'
 import { DND_MIME, defaultLabelFor } from '../nodes/shapeCatalog'
 import type { FlowNodeType } from '../nodes/types'
 import { useFlowStore } from '../store/flowStore'
+import { useCanvasTools } from '../webmcp/useCanvasTools'
 
 const NODE_TYPES: FlowNodeType[] = [
   'start_end',
@@ -30,6 +31,9 @@ export function FlowCanvas() {
   const onEdgesChange = useFlowStore((s) => s.onEdgesChange)
   const onConnect = useFlowStore((s) => s.onConnect)
   const addNode = useFlowStore((s) => s.addNode)
+
+  // Expose the canvas to external agents via WebMCP (same store actions).
+  useCanvasTools()
 
   const { screenToFlowPosition } = useReactFlow()
 

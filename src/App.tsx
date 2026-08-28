@@ -1,4 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
+import { CanvasToolbar } from './components/CanvasToolbar'
 import { ChatPanel } from './components/ChatPanel'
 import { FlowCanvas } from './components/FlowCanvas'
 import { NodeConfigPanel } from './components/NodeConfigPanel'
@@ -11,6 +12,7 @@ function App() {
         <Sidebar />
         <main className="relative h-full flex-1">
           <FlowCanvas />
+          <CanvasToolbar />
           <NodeConfigPanel />
         </main>
         <ChatPanel />
