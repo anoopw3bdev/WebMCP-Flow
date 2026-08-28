@@ -1,0 +1,107 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/style.css';
+
+/*
+ * Design tokens — clean, modern dev-tool aesthetic.
+ * Dark canvas UI similar in density/feel to the reference.
+ */
+@theme {
+  --color-canvas: #0a0b0e;
+  --color-surface: #0e0f13;
+  --color-panel: #111318;
+  --color-elevated: #16181e;
+  --color-border: #20222a;
+  --color-border-soft: #1a1c22;
+
+  --color-content: #e7e8ea;
+  --color-muted: #8b8f99;
+  --color-faint: #5b5f68;
+
+  --color-accent: #5eead4;
+  --color-agent: #f5a623;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-content);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* React Flow surface — let our own background show through */
+.react-flow {
+  background: var(--color-canvas);
+}
+
+.react-flow__attribution {
+  background: transparent;
+  color: var(--color-faint);
+}
+
+.react-flow__controls {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.react-flow__controls-button {
+  background: var(--color-panel);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-muted);
+}
+
+.react-flow__controls-button:hover {
+  background: var(--color-elevated);
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor;
+}
+
+.react-flow__minimap {
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+/* Connection handles on custom nodes */
+.react-flow__handle.flow-handle {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--color-faint);
+  border: 1px solid var(--color-border);
+}
+
+.react-flow__handle.flow-handle:hover {
+  background: var(--color-accent);
+}
+
+.react-flow__handle.flow-handle--yes {
+  background: color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+
+/* Edges */
+.react-flow__edge-path {
+  stroke: #3a3d46;
+  stroke-width: 1.5;
+}
+
+.react-flow__edge.selected .react-flow__edge-path,
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--color-accent);
+}
+
+.react-flow__connectionline {
+  stroke: var(--color-accent);
+}

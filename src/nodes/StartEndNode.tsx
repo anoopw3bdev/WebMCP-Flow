@@ -1,0 +1,33 @@
+import { Handle, Position, type NodeProps } from '@xyflow/react'
+import type { StartEndNode as StartEndNodeType } from './types'
+
+export function StartEndNode({ data, selected }: NodeProps<StartEndNodeType>) {
+  const isStart = data.variant === 'start'
+
+  return (
+    <div
+      className={[
+        'rounded-full border bg-panel px-6 py-3 text-center transition-shadow',
+        'border-border text-sm font-medium text-content',
+        'hover:shadow-lg hover:shadow-black/40',
+        selected ? 'ring-2 ring-accent ring-offset-0' : '',
+      ].join(' ')}
+    >
+      <span className="block text-[10px] font-semibold uppercase tracking-wider text-faint">
+        {isStart ? 'Start' : 'End'}
+      </span>
+      {data.label}
+
+      {!isStart && (
+        <Handle type="target" position={Position.Top} className="flow-handle" />
+      )}
+      {isStart && (
+        <Handle
+          type="source"
+          position={Position.Bottom}
+          className="flow-handle"
+        />
+      )}
+    </div>
+  )
+}
