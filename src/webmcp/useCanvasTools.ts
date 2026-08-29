@@ -100,7 +100,7 @@ function freeSpot(pos: XYPosition, nodes: FlowNode[]): XYPosition {
   return p
 }
 
-export function useCanvasTools() {
+export function useCanvasTools(exportPng?: () => Promise<string>) {
   useWebMCPTool({
     name: 'get_flow_state',
     description:
@@ -317,6 +317,180 @@ export function useCanvasTools() {
       }
       useFlowStore.getState().deleteNode(nodeId)
       return toolResult({ success: true })
+    },
+  })
+
+  useWebMCPTool({
+    name: 'insert_node_between',
+    description:
+      'Insert a new node onto an existing edge, splitting it. `sourceId` ' +
+      'and `targetId` MUST already be joined by a direct edge in that ' +
+      'direction (source → target) — this tool removes that edge and ' +
+      'reconnects source → newNode → target. The original edge\'s ' +
+      'decision handle ("yes"/"no"), if any, is preserved on the ' +
+      'source → newNode edge. The new node is placed at the midpoint of ' +
+      'the two. Takes node IDs, not labels: call get_flow_state first to ' +
+      'resolve a label like "check auth" to its id, and to read edge ' +
+      'directions. ' +
+      TYPES_SENTENCE +
+      ' Returns { success: true, newNodeId }, or { success: false, error } ' +
+      'with a specific reason ("... does not exist" vs "no direct edge ' +
+      'from sourceId to targetId").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourceId: { type: 'string' },
+        targetId: { type: 'string' },
+        newNodeType: { type: 'string', enum: NODE_TYPES },
+        newNodeLabel: { type: 'string' },
+      },
+      required: ['sourceId', 'targetId', 'newNodeType', 'newNodeLabel'],
+      additionalProperties: false,
+    },
+    execute: (args) => {
+      const sourceId = args.sourceId as string
+      const targetId = args.targetId as string
+      const newNodeType = args.newNodeType as FlowNodeType
+      const newNodeLabel = args.newNodeLabel as string
+
+      const flow = getActiveFlow()
+      const nodes = flow?.nodes ?? []
+      if (!nodes.some((n) => n.id === sourceId)) {
+        return toolResult(
+          { success: false, error: `Source node "${sourceId}" does not exist.` },
+          true,
+        )
+      }
+      if (!nodes.some((n) => n.id === targetId)) {
+        return toolResult(
+          { success: false, error: `Target node "${targetId}" does not exist.` },
+          true,
+        )
+      }
+      const connected = (flow?.edges ?? []).some(
+        (e) => e.source === sourceId && e.target === targetId,
+      )
+      if (!connected) {
+        return toolResult(
+          {
+            success: false,
+            error: `No direct edge from "${sourceId}" to "${targetId}". insert_node_between only splits an existing connection — use connect_nodes to make one, or check edge direction with get_flow_state.`,
+          },
+          true,
+        )
+      }
+
+      const newNodeId = useFlowStore
+        .getState()
+        .insertNodeBetween(sourceId, targetId, newNodeType, newNodeLabel, 'agent')
+      return toolResult({ success: true, newNodeId })
+    },
+  })
+
+  useWebMCPTool({
+    name: 'remove_edge',
+    description:
+      'Delete one edge by its id, disconnecting the two nodes it joined ' +
+      '(both nodes stay). Edge ids come from get_flow_state. Returns ' +
+      '{ success: true }, or { success: false, error } if no edge has ' +
+      'that id.',
+    inputSchema: {
+      type: 'object',
+      properties: { edgeId: { type: 'string' } },
+      required: ['edgeId'],
+      additionalProperties: false,
+    },
+    execute: (args) => {
+      const edgeId = args.edgeId as string
+      const exists = (getActiveFlow()?.edges ?? []).some(
+        (e) => e.id === edgeId,
+      )
+      if (!exists) {
+        return toolResult(
+          { success: false, error: `Edge "${edgeId}" not found.` },
+          true,
+        )
+      }
+      useFlowStore.getState().removeEdge(edgeId)
+      return toolResult({ success: true })
+    },
+  })
+
+  useWebMCPTool({
+    name: 'export_flow_as_png',
+    description:
+      'Export the currently active/visible flow as a PNG image and ' +
+      'trigger a browser download of it. The filename is derived from ' +
+      'the tab name (e.g. "onboarding-flow.png"). The image contains ' +
+      'only the diagram — no sidebar, tabs, or other app chrome — on a ' +
+      'solid background, framed to fit the whole flow. Returns ' +
+      '{ success: true, filename }, or { success: false, error } if the ' +
+      'flow is empty, an export is already running, or the browser ' +
+      'blocks the download.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    execute: async () => {
+      if (!exportPng) {
+        return toolResult(
+          { success: false, error: 'PNG export is not available.' },
+          true,
+        )
+      }
+      try {
+        const filename = await exportPng()
+        return toolResult({ success: true, filename })
+      } catch (err) {
+        return toolResult(
+          {
+            success: false,
+            error: err instanceof Error ? err.message : String(err),
+          },
+          true,
+        )
+      }
+    },
+  })
+
+  useWebMCPTool({
+    name: 'clone_flow',
+    description:
+      'Duplicate a flow into a new tab and switch to it. `flowId` is ' +
+      'OPTIONAL — omit it to clone the currently active/visible flow ' +
+      '(the common case). Optional `newFlowName` sets the new tab name; ' +
+      'the default is "Copy of <original name>". The clone is a fully ' +
+      'independent copy: every node, edge, label, condition, ' +
+      'description, position and handle is duplicated with fresh IDs, so ' +
+      'later edits to the clone (by you or the user) never affect the ' +
+      'original and vice versa. Use this for "try an alternative version ' +
+      'of this flow" style requests. Returns { success: true, ' +
+      'newFlowId, newFlowName }, or { success: false, error } if an ' +
+      'explicitly given flowId does not exist.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowId: { type: 'string' },
+        newFlowName: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+    execute: (args) => {
+      const state = useFlowStore.getState()
+      const flowId = (args.flowId as string | undefined) ?? state.activeFlowId
+      if (!state.flows[flowId]) {
+        return toolResult(
+          { success: false, error: `Flow "${flowId}" does not exist.` },
+          true,
+        )
+      }
+      const newFlowId = state.cloneFlow(flowId)
+      const newFlowName = args.newFlowName as string | undefined
+      if (newFlowName && newFlowName.trim()) {
+        useFlowStore.getState().renameFlow(newFlowId, newFlowName)
+      }
+      return toolResult({
+        success: true,
+        newFlowId,
+        newFlowName: useFlowStore.getState().flows[newFlowId]?.name ?? '',
+      })
     },
   })
 }

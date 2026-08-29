@@ -2,6 +2,7 @@ import {
   addEdge as rfAddEdge,
   applyEdgeChanges,
   applyNodeChanges,
+  MarkerType,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -60,10 +61,23 @@ const nextFlowNumber = (order: string[]) => {
   return n
 }
 
+/* Bumped per clone so cloned ids never collide across clone operations. */
+let cloneOpSeq = 0
+
 /* A new flow starts empty — no pre-built nodes or edges. */
 const emptyGraph = (): { nodes: FlowNode[]; edges: Edge[] } => ({
   nodes: [],
   edges: [],
+})
+
+/*
+ * Arrowhead put on every edge so flow direction reads at a glance.
+ * `color: 'context-stroke'` makes the arrow inherit the edge path's
+ * stroke, so it stays in sync with the hover / selected colour.
+ */
+const arrowMarker = (): Edge['markerEnd'] => ({
+  type: MarkerType.ArrowClosed,
+  color: 'context-stroke',
 })
 
 /* Stamp applied to a node/edge on every store mutation. */
@@ -89,12 +103,16 @@ function cleanNode({
   return { ...node, data: stripEditMeta(node.data) } as FlowNode
 }
 
-/* Same, for edges — the edit markers live on `edge.data`. */
+/* Same, for edges — the edit markers live on `edge.data`. Also
+ * back-fills the arrowhead so edges saved before arrows existed still
+ * show direction after a reload. */
 function cleanEdge(edge: Edge): Edge {
-  if (!edge.data) return edge
+  const markerEnd = edge.markerEnd ?? arrowMarker()
+  if (!edge.data) return { ...edge, markerEnd }
   const rest = stripEditMeta(edge.data)
   return {
     ...edge,
+    markerEnd,
     data: Object.keys(rest).length > 0 ? rest : undefined,
   }
 }
@@ -106,6 +124,13 @@ type FlowState = {
 
   // --- tab management ---
   createFlow: () => string
+  /**
+   * Duplicate a flow into a new tab ("Copy of <name>") and switch to
+   * it. Nodes and edges are deep-copied with fresh unique ids (originals
+   * never reused), so the two flows can be edited fully independently.
+   * Agent-edit markers are dropped. Returns the new flow's id.
+   */
+  cloneFlow: (sourceFlowId: string) => string
   closeFlow: (id: string) => void
   renameFlow: (id: string, name: string) => void
   setActiveFlow: (id: string) => void
@@ -137,6 +162,22 @@ type FlowState = {
     by?: EditSource,
   ) => void
   deleteNode: (id: string) => void
+  /** Remove a single edge by id (nodes stay). */
+  removeEdge: (edgeId: string) => void
+  /**
+   * Split the edge from sourceId → targetId with a new node:
+   * removes that edge, adds the node at the midpoint, and reconnects
+   * source → new → target (keeping the original edge's sourceHandle on
+   * the first new edge). Throws if the two aren't directly connected.
+   * Returns the new node's id.
+   */
+  insertNodeBetween: (
+    sourceId: string,
+    targetId: string,
+    newNodeType: FlowNodeType,
+    newNodeLabel: string,
+    by?: EditSource,
+  ) => string
 }
 
 function makeInitialState() {
@@ -174,6 +215,68 @@ export const useFlowStore = create<FlowState>()(
             activeFlowId: id,
           })
           return id
+        },
+
+        cloneFlow: (sourceFlowId) => {
+          const { flows, flowOrder } = get()
+          const src = flows[sourceFlowId]
+          if (!src) {
+            throw new Error(`cloneFlow: flow "${sourceFlowId}" not found`)
+          }
+
+          cloneOpSeq += 1
+          const tag = `copy${cloneOpSeq}`
+
+          // old node id -> fresh node id
+          const idMap = new Map<string, string>()
+          src.nodes.forEach((n) => idMap.set(n.id, `${n.id}-${tag}`))
+
+          const nodes: FlowNode[] = src.nodes.map((n) => {
+            const copy = structuredClone(n) as FlowNode &
+              Record<string, unknown>
+            delete copy.selected
+            delete copy.dragging
+            const data = { ...copy.data } as Record<string, unknown>
+            delete data.lastEditedBy
+            delete data.lastEditedAt
+            return {
+              ...copy,
+              id: idMap.get(n.id) as string,
+              data,
+            } as FlowNode
+          })
+
+          const edges: Edge[] = src.edges.map((e, i) => {
+            const copy = structuredClone(e) as Edge & Record<string, unknown>
+            delete copy.selected
+            const source = idMap.get(e.source) ?? e.source
+            const target = idMap.get(e.target) ?? e.target
+            let data: Record<string, unknown> | undefined
+            if (copy.data) {
+              data = { ...(copy.data as Record<string, unknown>) }
+              delete data.lastEditedBy
+              delete data.lastEditedAt
+              if (Object.keys(data).length === 0) data = undefined
+            }
+            return {
+              ...copy,
+              id: `edge-${tag}-${i}-${source}:${e.sourceHandle ?? 'out'}-${target}`,
+              source,
+              target,
+              data,
+            } as Edge
+          })
+
+          const newFlowId = `flow-${nextFlowNumber(flowOrder)}`
+          set({
+            flows: {
+              ...flows,
+              [newFlowId]: { name: `Copy of ${src.name}`, nodes, edges },
+            },
+            flowOrder: [...flowOrder, newFlowId],
+            activeFlowId: newFlowId,
+          })
+          return newFlowId
         },
 
         closeFlow: (id) => {
@@ -234,7 +337,11 @@ export const useFlowStore = create<FlowState>()(
         onConnect: (connection) =>
           patchActive((f) => ({
             edges: rfAddEdge(
-              { ...connection, type: DEFAULT_EDGE_TYPE },
+              {
+                ...connection,
+                type: DEFAULT_EDGE_TYPE,
+                markerEnd: arrowMarker(),
+              },
               f.edges,
             ),
           })),
@@ -265,6 +372,7 @@ export const useFlowStore = create<FlowState>()(
                 sourceHandle,
                 targetHandle: null,
                 type: DEFAULT_EDGE_TYPE,
+                markerEnd: arrowMarker(),
                 data: editStamp(by),
               },
               f.edges,
@@ -305,6 +413,85 @@ export const useFlowStore = create<FlowState>()(
               (e) => e.source !== id && e.target !== id,
             ),
           })),
+
+        removeEdge: (edgeId) =>
+          patchActive((f) => ({
+            edges: f.edges.filter((e) => e.id !== edgeId),
+          })),
+
+        insertNodeBetween: (
+          sourceId,
+          targetId,
+          newNodeType,
+          newNodeLabel,
+          by = 'user',
+        ) => {
+          const flow = get().flows[get().activeFlowId]
+          if (!flow) throw new Error('insertNodeBetween: no active flow')
+
+          const edge = flow.edges.find(
+            (e) => e.source === sourceId && e.target === targetId,
+          )
+          if (!edge) {
+            throw new Error(
+              `insertNodeBetween: no direct edge from "${sourceId}" to "${targetId}"`,
+            )
+          }
+          const src = flow.nodes.find((n) => n.id === sourceId)
+          const tgt = flow.nodes.find((n) => n.id === targetId)
+          if (!src || !tgt) {
+            throw new Error(
+              'insertNodeBetween: source or target node no longer exists',
+            )
+          }
+
+          const newId = nextNodeId(newNodeType, flow.nodes)
+          const newNode = {
+            id: newId,
+            type: newNodeType,
+            position: {
+              x: (src.position.x + tgt.position.x) / 2,
+              y: (src.position.y + tgt.position.y) / 2,
+            },
+            data: {
+              ...defaultNodeData[newNodeType],
+              label: newNodeLabel,
+              ...editStamp(by),
+            },
+          } as FlowNode
+
+          const preservedHandle = edge.sourceHandle ?? null
+          const inEdge: Edge = {
+            id: `edge-${sourceId}:${preservedHandle ?? 'out'}-${newId}`,
+            source: sourceId,
+            target: newId,
+            sourceHandle: preservedHandle,
+            targetHandle: null,
+            type: DEFAULT_EDGE_TYPE,
+            markerEnd: arrowMarker(),
+            data: editStamp(by),
+          }
+          const outEdge: Edge = {
+            id: `edge-${newId}:out-${targetId}`,
+            source: newId,
+            target: targetId,
+            sourceHandle: null,
+            targetHandle: null,
+            type: DEFAULT_EDGE_TYPE,
+            markerEnd: arrowMarker(),
+            data: editStamp(by),
+          }
+
+          patchActive((f) => ({
+            nodes: [...f.nodes, newNode],
+            edges: [
+              ...f.edges.filter((e) => e.id !== edge.id),
+              inEdge,
+              outEdge,
+            ],
+          }))
+          return newId
+        },
 
         // Empty the active flow's canvas.
         clearActiveFlow: () => patchActive(() => emptyGraph()),

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFlowStore } from '../store/flowStore'
+import { ExportPngButton } from './ExportPngButton'
 
 /*
  * Browser-style tab bar, one tab per flow. Click to switch,
- * double-click the label to rename, "×" to close (hidden when only one
- * tab remains), "+" to create a new empty flow.
+ * double-click the label to rename, the copy icon to duplicate the
+ * flow into a new tab, "×" to close (hidden when only one tab remains),
+ * "+" to create a new empty flow.
  */
 export function FlowTabs() {
   const flowOrder = useFlowStore((s) => s.flowOrder)
@@ -12,6 +14,7 @@ export function FlowTabs() {
   const activeFlowId = useFlowStore((s) => s.activeFlowId)
   const setActiveFlow = useFlowStore((s) => s.setActiveFlow)
   const createFlow = useFlowStore((s) => s.createFlow)
+  const cloneFlow = useFlowStore((s) => s.cloneFlow)
   const closeFlow = useFlowStore((s) => s.closeFlow)
   const renameFlow = useFlowStore((s) => s.renameFlow)
   const clearAllData = useFlowStore((s) => s.clearAllData)
@@ -80,6 +83,39 @@ export function FlowTabs() {
               <span className="truncate">{flow.name}</span>
             )}
 
+            {editingId !== id && (
+              <button
+                type="button"
+                aria-label={`Duplicate ${flow.name}`}
+                title="Duplicate this flow"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  cloneFlow(id)
+                }}
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-elevated hover:text-content group-hover:opacity-100"
+              >
+                <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
+                  <rect
+                    x="3.75"
+                    y="3.75"
+                    width="6"
+                    height="6"
+                    rx="1"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                  />
+                  <path
+                    d="M2.25 8V2.25H8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            )}
+
             {canClose && editingId !== id && (
               <button
                 type="button"
@@ -120,14 +156,17 @@ export function FlowTabs() {
         </svg>
       </button>
 
-      <button
-        type="button"
-        onClick={handleClearAll}
-        title="Delete all flows and clear saved data"
-        className="mb-1 ml-auto mr-1 self-center rounded px-2 py-1 text-[11px] font-medium text-faint transition-colors hover:bg-red-500/10 hover:text-red-400"
-      >
-        Clear all data
-      </button>
+      <div className="ml-auto mr-1 flex items-stretch gap-1">
+        <ExportPngButton />
+        <button
+          type="button"
+          onClick={handleClearAll}
+          title="Delete all flows and clear saved data"
+          className="mb-1 self-center rounded px-2 py-1 text-[11px] font-medium text-faint transition-colors hover:bg-red-500/10 hover:text-red-400"
+        >
+          Clear all data
+        </button>
+      </div>
     </div>
   )
 }

@@ -6,7 +6,7 @@ import {
   ReactFlow,
   useReactFlow,
 } from '@xyflow/react'
-import { useCallback, type DragEvent } from 'react'
+import { useCallback, useEffect, type DragEvent } from 'react'
 import { edgeTypes } from '../edges'
 import { nodeTypes } from '../nodes'
 import { DND_MIME, defaultLabelFor } from '../nodes/shapeCatalog'
@@ -18,6 +18,7 @@ import {
   useFlowStore,
 } from '../store/flowStore'
 import { useCanvasTools } from '../webmcp/useCanvasTools'
+import { useExportPng } from './useExportPng'
 
 const NODE_TYPES: FlowNodeType[] = [
   'start_end',
@@ -39,10 +40,38 @@ export function FlowCanvas() {
   const onConnect = useFlowStore((s) => s.onConnect)
   const addNode = useFlowStore((s) => s.addNode)
 
+  const { exportPng } = useExportPng()
+
   // Expose the canvas to external agents via WebMCP (same store actions).
-  useCanvasTools()
+  useCanvasTools(exportPng)
 
   const { screenToFlowPosition } = useReactFlow()
+
+  // Delete / Backspace removes the currently selected edge(s). React
+  // Flow's built-in delete key is turned off (`deleteKeyCode={null}`)
+  // so this stays scoped to edges — node deletion is via the panel.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Backspace' && event.key !== 'Delete') return
+      const el = document.activeElement
+      if (
+        el instanceof HTMLElement &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.isContentEditable)
+      ) {
+        return
+      }
+      const state = useFlowStore.getState()
+      const flow = state.flows[state.activeFlowId]
+      const selectedEdges = flow?.edges.filter((e) => e.selected) ?? []
+      if (selectedEdges.length === 0) return
+      event.preventDefault()
+      selectedEdges.forEach((e) => state.removeEdge(e.id))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const onDragOver = useCallback((event: DragEvent) => {
     // Required for the drop event to fire.
@@ -79,6 +108,7 @@ export function FlowCanvas() {
       onConnect={onConnect}
       onDragOver={onDragOver}
       onDrop={onDrop}
+      deleteKeyCode={null}
       fitView
       fitViewOptions={{ padding: 0.25 }}
       proOptions={{ hideAttribution: false }}

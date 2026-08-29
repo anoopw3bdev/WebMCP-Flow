@@ -98,13 +98,70 @@ body {
   transition: stroke 0.25s ease, stroke-width 0.25s ease;
 }
 
-.react-flow__edge.selected .react-flow__edge-path,
 .react-flow__edge:hover .react-flow__edge-path {
   stroke: var(--color-accent);
 }
 
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
+}
+
+/* Arrowheads inherit their edge's stroke colour (base / hover / selected
+   / agent-fresh) via context-stroke — kept as a backstop in case the
+   marker's own colour prop isn't honoured. */
+.react-flow__arrowhead > * {
+  fill: context-stroke;
+  stroke: context-stroke;
+}
+
 .react-flow__connectionline {
   stroke: var(--color-accent);
+}
+
+/* While a PNG export is capturing, strip transient UI so none of it
+   gets baked into the image. */
+.react-flow.exporting .react-flow__node,
+.react-flow.exporting .react-flow__node * {
+  box-shadow: none !important;
+}
+.react-flow.exporting .node-agent-glow {
+  animation: none !important;
+}
+.react-flow.exporting .agent-edit-badge,
+.react-flow.exporting .edge-delete-btn {
+  display: none !important;
+}
+.react-flow.exporting .react-flow__edge.selected .react-flow__edge-path,
+.react-flow.exporting .react-flow__edge-path.edge-agent-fresh {
+  stroke: #3a3d46 !important;
+  stroke-width: 1.5 !important;
+  stroke-dasharray: none !important;
+  animation: none !important;
+}
+
+/* "×" button shown at a selected edge's midpoint to remove it. */
+.edge-delete-btn {
+  position: absolute;
+  pointer-events: all;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-muted);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.edge-delete-btn:hover {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(248, 113, 113, 0.12);
 }
 
 /* ---------------------------------------------------------------- */
