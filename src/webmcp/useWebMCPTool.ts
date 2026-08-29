@@ -21,8 +21,10 @@ import {
  *   return nothing / a Promise / a handle with `unregister()`, and
  *   `unregisterTool(name)` may or may not exist.
  *
- * In dev, tools are also mirrored onto `window.__webmcpTools` so they
- * can be invoked from the console without a real agent attached.
+ * Registration is the only thing this does — tools are discovered and
+ * executed through the browser's `document.modelContext` (getTools /
+ * executeTool). If `document.modelContext` isn't present, registration
+ * is a no-op.
  */
 
 type RegEntry = {
@@ -53,15 +55,6 @@ function unregister(
   }
 }
 
-function devMirror(): Record<string, WebMCPToolDefinition> | null {
-  if (!import.meta.env.DEV) return null
-  const w = window as unknown as {
-    __webmcpTools?: Record<string, WebMCPToolDefinition>
-  }
-  w.__webmcpTools ??= {}
-  return w.__webmcpTools
-}
-
 export function useWebMCPTool(
   tool: WebMCPToolDefinition,
   deps: React.DependencyList = [],
@@ -76,6 +69,7 @@ export function useWebMCPTool(
   useEffect(() => {
     const { name } = tool
     const modelContext = getModelContext()
+    if (!modelContext) return
 
     const registered: WebMCPToolDefinition = {
       name,
@@ -83,9 +77,6 @@ export function useWebMCPTool(
       inputSchema: tool.inputSchema,
       execute: (args) => executeRef.current(args),
     }
-
-    const mirror = devMirror()
-    if (mirror) mirror[name] = registered
 
     let entry = registry.get(name)
     if (!entry) {
@@ -98,7 +89,7 @@ export function useWebMCPTool(
       entry.disposeTimer = undefined
     }
 
-    if (modelContext && entry.refs === 1 && !entry.attempted) {
+    if (entry.refs === 1 && !entry.attempted) {
       entry.attempted = true
       Promise.resolve()
         .then(() => modelContext.registerTool(registered))
@@ -122,8 +113,6 @@ export function useWebMCPTool(
 
     return () => {
       const current = registry.get(name)
-      const m = devMirror()
-      if (m) delete m[name]
       if (!current) return
       current.refs -= 1
       if (current.refs > 0) return
@@ -132,7 +121,7 @@ export function useWebMCPTool(
       // and bumps refs back up, which cancels the timer.
       current.disposeTimer = setTimeout(() => {
         if (current.refs > 0) return
-        if (modelContext) unregister(modelContext, name, current.handle)
+        unregister(modelContext, name, current.handle)
         registry.delete(name)
       }, 0)
     }

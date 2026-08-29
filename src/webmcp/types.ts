@@ -12,6 +12,10 @@
  *    handle carrying an `unregister()` method.
  *  - `unregisterTool(name)` exists in some builds and not others.
  * `useWebMCPTool` copes with all of these shapes.
+ *
+ * This app only *registers* tools. Discovering and executing them is
+ * done through `document.modelContext` itself (getTools / executeTool)
+ * — there is no app-level mirror of the tool set.
  */
 
 export type JSONSchema = {
@@ -37,11 +41,30 @@ export type ToolRegistrationHandle = {
   unregister?: () => void
 }
 
+/** A tool as surfaced to consumers by `getTools()`. */
+export type DiscoveredTool = {
+  name: string
+  description?: string
+  inputSchema?: JSONSchema
+}
+
 export type ModelContext = {
+  // --- page side: declare tools (what this app uses) ---
   registerTool: (
     tool: WebMCPToolDefinition,
   ) => void | ToolRegistrationHandle | Promise<void | ToolRegistrationHandle>
   unregisterTool?: (name: string) => void
+
+  // --- consumer side: discover + run tools ---
+  // The official way to invoke a registered tool by hand:
+  //   const [t] = document.modelContext.getTools().filter(x => x.name === 'add_node')
+  //   await document.modelContext.executeTool(t, JSON.stringify({ type: 'process', label: 'X' }))
+  getTools?: () => DiscoveredTool[]
+  executeTool?: (
+    tool: DiscoveredTool | string,
+    argsJson: string,
+    options?: { signal?: AbortSignal },
+  ) => Promise<unknown>
 }
 
 export function getModelContext(): ModelContext | null {

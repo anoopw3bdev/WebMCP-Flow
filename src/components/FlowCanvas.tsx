@@ -47,9 +47,10 @@ export function FlowCanvas() {
 
   const { screenToFlowPosition } = useReactFlow()
 
-  // Delete / Backspace removes the currently selected edge(s). React
-  // Flow's built-in delete key is turned off (`deleteKeyCode={null}`)
-  // so this stays scoped to edges — node deletion is via the panel.
+  // Delete / Backspace removes the currently selected node(s) and
+  // edge(s). React Flow's built-in delete key is turned off
+  // (`deleteKeyCode={null}`) so everything routes through the store
+  // actions — deleteNode also drops the deleted node's edges.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Backspace' && event.key !== 'Delete') return
@@ -64,9 +65,12 @@ export function FlowCanvas() {
       }
       const state = useFlowStore.getState()
       const flow = state.flows[state.activeFlowId]
-      const selectedEdges = flow?.edges.filter((e) => e.selected) ?? []
-      if (selectedEdges.length === 0) return
+      if (!flow) return
+      const selectedNodes = flow.nodes.filter((n) => n.selected)
+      const selectedEdges = flow.edges.filter((e) => e.selected)
+      if (selectedNodes.length === 0 && selectedEdges.length === 0) return
       event.preventDefault()
+      selectedNodes.forEach((n) => state.deleteNode(n.id))
       selectedEdges.forEach((e) => state.removeEdge(e.id))
     }
     window.addEventListener('keydown', onKeyDown)
