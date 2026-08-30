@@ -4,8 +4,11 @@ import { FlowCanvas } from './components/FlowCanvas'
 import { FlowTabs } from './components/FlowTabs'
 import { NodeConfigPanel } from './components/NodeConfigPanel'
 import { Sidebar } from './components/Sidebar'
+import { useLoadSharedFlow } from './lib/useLoadSharedFlow'
 
 function App() {
+  useLoadSharedFlow()
+
   return (
     <ReactFlowProvider>
       <div className="flex h-screen w-screen overflow-hidden bg-canvas text-content">

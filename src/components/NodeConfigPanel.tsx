@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react'
-import type { FlowNode, FlowNodeType } from '../nodes/types'
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  BORDER_COLOR_PRESETS,
+  resolveBorderColor,
+  type BorderColorPreset,
+  type FlowNode,
+  type FlowNodeType,
+} from '../nodes/types'
 import { useFlowStore, useSelectedNode } from '../store/flowStore'
 
 const TYPE_LABELS: Record<FlowNodeType, string> = {
@@ -9,6 +15,8 @@ const TYPE_LABELS: Record<FlowNodeType, string> = {
   io: 'Input / Output',
   note: 'Note',
 }
+
+const PRESET_NAMES = Object.keys(BORDER_COLOR_PRESETS) as BorderColorPreset[]
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -34,11 +42,39 @@ export function NodeConfigPanel() {
   const updateNodeConfig = useFlowStore((s) => s.updateNodeConfig)
   const deleteNode = useFlowStore((s) => s.deleteNode)
 
+  const nodeId = selectedNode?.id ?? null
+  const storedBorder = selectedNode?.data.borderColor ?? null
+
+  // Local draft for the custom-colour input: shows the stored value
+  // only when it's a raw colour (not one of the preset names).
+  const [hexDraft, setHexDraft] = useState('')
+  useEffect(() => {
+    const isPreset =
+      typeof storedBorder === 'string' &&
+      storedBorder.trim().toLowerCase() in BORDER_COLOR_PRESETS
+    setHexDraft(!storedBorder || isPreset ? '' : storedBorder)
+  }, [nodeId, storedBorder])
+
   if (!selectedNode) return null
 
   const { id } = selectedNode
   const set = (config: Partial<FlowNode['data']>) =>
     updateNodeConfig(id, config)
+
+  const presetActive = (name: BorderColorPreset) => {
+    if (!storedBorder) return false
+    const s = storedBorder.trim().toLowerCase()
+    return (
+      s === name || resolveBorderColor(storedBorder) === BORDER_COLOR_PRESETS[name]
+    )
+  }
+
+  const onHexChange = (value: string) => {
+    setHexDraft(value)
+    const trimmed = value.trim()
+    if (trimmed === '') set({ borderColor: null })
+    else if (CSS.supports('color', trimmed)) set({ borderColor: trimmed })
+  }
 
   return (
     <div className="absolute right-4 top-4 z-10 w-72 rounded-lg border border-border bg-panel/95 shadow-xl shadow-black/40 backdrop-blur">
@@ -102,6 +138,43 @@ export function NodeConfigPanel() {
             />
           </Field>
         )}
+
+        <Field label="Border color">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              title="Default"
+              onClick={() => set({ borderColor: null })}
+              className={[
+                'flex h-6 w-6 items-center justify-center rounded-md border-2 bg-surface text-xs text-faint',
+                !storedBorder ? 'border-accent' : 'border-border',
+              ].join(' ')}
+            >
+              ⌀
+            </button>
+            {PRESET_NAMES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                title={name}
+                onClick={() => set({ borderColor: name })}
+                style={{ backgroundColor: BORDER_COLOR_PRESETS[name] }}
+                className={[
+                  'h-6 w-6 rounded-md border-2 transition-transform hover:scale-110',
+                  presetActive(name)
+                    ? 'border-content'
+                    : 'border-transparent',
+                ].join(' ')}
+              />
+            ))}
+          </div>
+          <input
+            className={`${inputClass} mt-1.5`}
+            value={hexDraft}
+            onChange={(e) => onHexChange(e.target.value)}
+            placeholder="#rrggbb or CSS colour"
+          />
+        </Field>
 
         <button
           type="button"

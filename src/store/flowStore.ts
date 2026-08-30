@@ -131,6 +131,16 @@ type FlowState = {
    * Agent-edit markers are dropped. Returns the new flow's id.
    */
   cloneFlow: (sourceFlowId: string) => string
+  /**
+   * Load an already-validated { name, nodes, edges } as a brand-new tab
+   * and switch to it (used by the shared-link loader). Edges are
+   * normalised (type + arrowhead); node/edge ids are kept as given.
+   */
+  importFlow: (flow: {
+    name: string
+    nodes: FlowNode[]
+    edges: Edge[]
+  }) => string
   closeFlow: (id: string) => void
   renameFlow: (id: string, name: string) => void
   setActiveFlow: (id: string) => void
@@ -272,6 +282,25 @@ export const useFlowStore = create<FlowState>()(
             flows: {
               ...flows,
               [newFlowId]: { name: `Copy of ${src.name}`, nodes, edges },
+            },
+            flowOrder: [...flowOrder, newFlowId],
+            activeFlowId: newFlowId,
+          })
+          return newFlowId
+        },
+
+        importFlow: (flow) => {
+          const { flows, flowOrder } = get()
+          const newFlowId = `flow-${nextFlowNumber(flowOrder)}`
+          const edges = flow.edges.map((e) => ({
+            ...e,
+            type: DEFAULT_EDGE_TYPE,
+            markerEnd: e.markerEnd ?? arrowMarker(),
+          }))
+          set({
+            flows: {
+              ...flows,
+              [newFlowId]: { name: flow.name, nodes: flow.nodes, edges },
             },
             flowOrder: [...flowOrder, newFlowId],
             activeFlowId: newFlowId,

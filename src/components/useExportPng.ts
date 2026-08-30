@@ -3,7 +3,7 @@ import {
   getViewportForBounds,
   useReactFlow,
 } from '@xyflow/react'
-import { toPng } from 'html-to-image'
+import { toBlob } from 'html-to-image'
 import { useCallback, useState } from 'react'
 import { useFlowStore } from '../store/flowStore'
 
@@ -18,37 +18,33 @@ const slugify = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-/* One export at a time, regardless of which caller (button or agent). */
-let exportInFlight = false
+/* One capture at a time, regardless of which caller. */
+let captureInFlight = false
+
+export type CapturedPng = { blob: Blob; filename: string }
 
 /*
- * Exports the active flow as a PNG and triggers a browser download.
+ * Captures the active flow as a PNG.
  *
- * - Captures `.react-flow__viewport` only (nodes + edges) — never the
- *   sidebar, tab bar, Controls, MiniMap, or any chrome.
- * - Sizes the image to the diagram's bounding box and overrides the
- *   viewport transform for the capture, so the whole diagram is framed
- *   without touching the user's live pan/zoom.
- * - An `.exporting` class on `.react-flow` + a temporary deselect keep
- *   transient UI (selection ring, agent glow/badge, edge "×" button)
- *   out of the image; selection is restored afterwards.
- * - Edge-path stroke comes from a stylesheet rule that html-to-image
- *   doesn't copy onto the SVG clone, so it's baked inline for the
- *   capture and restored afterwards.
- * - Solid canvas-coloured background. Filename "<tab-name>.png" (or
- *   "flowchart.png").
+ * - `capturePng()` returns the raw { blob, filename } — used by the
+ *   Share modal (clipboard) and as the basis for the download.
+ * - `exportPng()` captures then triggers a file download; it's also
+ *   what the WebMCP `export_flow_as_png` tool calls.
  *
- * Shared by the toolbar button and the WebMCP `export_flow_as_png`
- * tool. Resolves with the download filename; rejects if the flow is
- * empty or the capture fails.
+ * The capture itself: only `.react-flow__viewport` (nodes + edges), no
+ * app chrome; sized to the diagram's bounds with the viewport transform
+ * overridden so the user's live pan/zoom is untouched; an `.exporting`
+ * class + a temporary deselect keep selection ring / agent glow out of
+ * the image; edge-path strokes are baked inline (html-to-image doesn't
+ * copy the stylesheet rule onto the SVG clone); solid canvas background.
  */
 export function useExportPng() {
   const { getNodes, setNodes, getEdges, setEdges } = useReactFlow()
   const flowName = useFlowStore((s) => s.flows[s.activeFlowId]?.name ?? '')
   const [busy, setBusy] = useState(false)
 
-  const exportPng = useCallback(async (): Promise<string> => {
-    if (exportInFlight) throw new Error('An export is already in progress.')
+  const capturePng = useCallback(async (): Promise<CapturedPng> => {
+    if (captureInFlight) throw new Error('A capture is already in progress.')
 
     const viewportEl =
       document.querySelector<HTMLElement>('.react-flow__viewport')
@@ -57,7 +53,7 @@ export function useExportPng() {
     if (nodes.length === 0)
       throw new Error('The active flow has no nodes to export.')
 
-    exportInFlight = true
+    captureInFlight = true
     setBusy(true)
     const container = viewportEl.closest<HTMLElement>('.react-flow')
     container?.classList.add('exporting')
@@ -93,7 +89,6 @@ export function useExportPng() {
     const filename = `${slugify(flowName) || 'flowchart'}.png`
 
     try {
-      // Let the deselect land in the DOM before capture.
       await new Promise((r) => setTimeout(r, 60))
 
       const bounds = getNodesBounds(nodes)
@@ -131,15 +126,11 @@ export function useExportPng() {
       }
 
       // First pass can miss late layout/fonts; second pass is reliable.
-      await toPng(viewportEl, options)
-      const dataUrl = await toPng(viewportEl, options)
+      await toBlob(viewportEl, options)
+      const blob = await toBlob(viewportEl, options)
+      if (!blob) throw new Error('PNG capture produced no image.')
 
-      const link = document.createElement('a')
-      link.download = filename
-      link.href = dataUrl
-      link.click()
-
-      return filename
+      return { blob, filename }
     } finally {
       edgePaths.forEach((p, i) => {
         const s = savedPathStyles[i]
@@ -161,10 +152,21 @@ export function useExportPng() {
         )
       }
       container?.classList.remove('exporting')
-      exportInFlight = false
+      captureInFlight = false
       setBusy(false)
     }
   }, [getNodes, setNodes, getEdges, setEdges, flowName])
 
-  return { exportPng, busy }
+  const exportPng = useCallback(async (): Promise<string> => {
+    const { blob, filename } = await capturePng()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.download = filename
+    link.href = url
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return filename
+  }, [capturePng])
+
+  return { exportPng, capturePng, busy }
 }

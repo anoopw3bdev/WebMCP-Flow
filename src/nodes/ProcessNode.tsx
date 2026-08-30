@@ -1,13 +1,15 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { AgentBadge } from './AgentBadge'
-import type { ProcessNode as ProcessNodeType } from './types'
+import { resolveBorderColor, type ProcessNode as ProcessNodeType } from './types'
 import { useAgentEditGlow } from './useAgentEditGlow'
 
 export function ProcessNode({ data, selected }: NodeProps<ProcessNodeType>) {
   const agentGlow = useAgentEditGlow(data.lastEditedBy, data.lastEditedAt)
+  const borderColor = resolveBorderColor(data.borderColor)
 
   return (
     <div
+      style={borderColor ? { borderColor } : undefined}
       className={[
         'relative min-w-40 max-w-64 rounded-md border bg-panel px-4 py-3 transition-shadow',
         'border-border',

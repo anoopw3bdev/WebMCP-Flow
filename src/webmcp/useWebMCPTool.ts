@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { toolRegistry } from './toolRegistry'
 import {
   getModelContext,
   type ModelContext,
@@ -69,7 +70,6 @@ export function useWebMCPTool(
   useEffect(() => {
     const { name } = tool
     const modelContext = getModelContext()
-    if (!modelContext) return
 
     const registered: WebMCPToolDefinition = {
       name,
@@ -91,24 +91,32 @@ export function useWebMCPTool(
 
     if (entry.refs === 1 && !entry.attempted) {
       entry.attempted = true
-      Promise.resolve()
-        .then(() => modelContext.registerTool(registered))
-        .then((handle) => {
-          entry!.handle =
-            (handle as ToolRegistrationHandle | undefined) ?? null
-        })
-        .catch((err: unknown) => {
-          // Almost always "Duplicate tool name": a prior registration
-          // for this name is still live and still routes through
-          // executeRef, so ignore it.
-          entry!.handle = null
-          if (import.meta.env.DEV) {
-            console.debug(
-              `[webmcp] registerTool("${name}") skipped:`,
-              err instanceof Error ? err.message : err,
-            )
-          }
-        })
+
+      // App-level mirror for the "WebMCP Tools" UI — kept in lockstep
+      // with the real registration below, but done even when there is
+      // no browser modelContext (plain dev).
+      toolRegistry.register(registered)
+
+      if (modelContext) {
+        Promise.resolve()
+          .then(() => modelContext.registerTool(registered))
+          .then((handle) => {
+            entry!.handle =
+              (handle as ToolRegistrationHandle | undefined) ?? null
+          })
+          .catch((err: unknown) => {
+            // Almost always "Duplicate tool name": a prior registration
+            // for this name is still live and still routes through
+            // executeRef, so ignore it.
+            entry!.handle = null
+            if (import.meta.env.DEV) {
+              console.debug(
+                `[webmcp] registerTool("${name}") skipped:`,
+                err instanceof Error ? err.message : err,
+              )
+            }
+          })
+      }
     }
 
     return () => {
@@ -121,7 +129,8 @@ export function useWebMCPTool(
       // and bumps refs back up, which cancels the timer.
       current.disposeTimer = setTimeout(() => {
         if (current.refs > 0) return
-        unregister(modelContext, name, current.handle)
+        toolRegistry.unregister(name)
+        if (modelContext) unregister(modelContext, name, current.handle)
         registry.delete(name)
       }, 0)
     }

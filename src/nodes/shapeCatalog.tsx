@@ -2,7 +2,7 @@ import type { FC } from 'react'
 import type { FlowNodeType } from './types'
 
 /* MIME-ish key used on the drag dataTransfer payload. */
-export const DND_MIME = 'application/flowline-node'
+export const DND_MIME = 'application/easyfloww-node'
 
 type ShapeGlyphProps = { className?: string }
 

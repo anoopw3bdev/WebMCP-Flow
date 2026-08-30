@@ -1,15 +1,17 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { AgentBadge } from './AgentBadge'
-import type { IoNode as IoNodeType } from './types'
+import { resolveBorderColor, type IoNode as IoNodeType } from './types'
 import { useAgentEditGlow } from './useAgentEditGlow'
 
 /* Parallelogram: skew the shell, un-skew the content. */
 export function IoNode({ data, selected }: NodeProps<IoNodeType>) {
   const agentGlow = useAgentEditGlow(data.lastEditedBy, data.lastEditedAt)
+  const borderColor = resolveBorderColor(data.borderColor)
 
   return (
     <div className="relative">
       <div
+        style={borderColor ? { borderColor } : undefined}
         className={[
           'min-w-40 -skew-x-12 rounded-sm border bg-panel px-5 py-3 transition-shadow',
           'border-border',

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFlowStore } from '../store/flowStore'
 import { ExportPngButton } from './ExportPngButton'
+import { ShareModal } from './ShareModal'
 
 /*
  * Browser-style tab bar, one tab per flow. Click to switch,
@@ -21,6 +22,7 @@ export function FlowTabs() {
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const [shareOpen, setShareOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -157,6 +159,23 @@ export function FlowTabs() {
       </button>
 
       <div className="ml-auto mr-1 flex items-stretch gap-1">
+        <button
+          type="button"
+          onClick={() => setShareOpen(true)}
+          title="Share this flow (link or image)"
+          className="mb-1 flex items-center gap-1 self-center rounded px-2 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-panel hover:text-content"
+        >
+          <svg viewBox="0 0 14 14" className="h-3 w-3" aria-hidden>
+            <path
+              d="M4.5 7.5 9 5M4.5 6.5 9 9M10.5 4.5a1.5 1.5 0 1 0 0-.01M10.5 10.5a1.5 1.5 0 1 0 0-.01M3.5 7a1.5 1.5 0 1 0 0-.01"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+          </svg>
+          Share
+        </button>
         <ExportPngButton />
         <button
           type="button"
@@ -167,6 +186,8 @@ export function FlowTabs() {
           Clear all data
         </button>
       </div>
+
+      {shareOpen && <ShareModal onClose={() => setShareOpen(false)} />}
     </div>
   )
 }

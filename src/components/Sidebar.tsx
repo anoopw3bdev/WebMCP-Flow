@@ -1,6 +1,8 @@
-import type { DragEvent } from 'react'
+import { useState, type DragEvent } from 'react'
 import { DND_MIME, shapeCatalog } from '../nodes/shapeCatalog'
 import type { FlowNodeType } from '../nodes/types'
+import { useRegisteredTools } from '../webmcp/toolRegistry'
+import { WebMcpToolsModal } from './WebMcpToolsModal'
 
 function onDragStart(event: DragEvent<HTMLDivElement>, type: FlowNodeType) {
   event.dataTransfer.setData(DND_MIME, type)
@@ -10,16 +12,18 @@ function onDragStart(event: DragEvent<HTMLDivElement>, type: FlowNodeType) {
 }
 
 /*
- * Left sidebar — shape palette. Drag an item onto the canvas to add
- * a node (see FlowCanvas onDrop). No wiring back to the store here;
- * the drag payload is just the node type string.
+ * Left sidebar — shape palette + a read-only "WebMCP Tools" section
+ * (opens a modal describing the tools this page currently registers).
  */
 export function Sidebar() {
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const tools = useRegisteredTools()
+
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-panel">
       <div className="border-b border-border-soft px-4 py-4">
         <h1 className="text-sm font-semibold tracking-tight text-content">
-          Flowline
+          EasyFloww
         </h1>
         <p className="mt-0.5 text-xs text-faint">Node canvas · human + agent</p>
       </div>
@@ -52,7 +56,43 @@ export function Sidebar() {
         ))}
       </div>
 
-      <div className="flex-1" />
+      <div className="mt-auto border-t border-border-soft px-3 py-3">
+        <button
+          type="button"
+          onClick={() => setToolsOpen(true)}
+          className="group flex w-full items-center gap-3 rounded-md border border-border-soft bg-surface px-3 py-2.5 text-left transition-colors hover:border-border hover:bg-elevated"
+        >
+          <span className="flex h-8 w-9 shrink-0 items-center justify-center rounded border border-border-soft bg-panel text-muted group-hover:text-accent">
+            <svg viewBox="0 0 20 20" className="w-5" aria-hidden>
+              <path
+                d="M7.5 5.5 4 10l3.5 4.5M12.5 5.5 16 10l-3.5 4.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              <span className="text-sm font-medium text-content">
+                WebMCP Tools
+              </span>
+              <span className="rounded-full bg-elevated px-1.5 text-[10px] font-semibold text-muted">
+                {tools.length}
+              </span>
+            </span>
+            <span className="block truncate text-xs text-faint">
+              What agents can call
+            </span>
+          </span>
+        </button>
+      </div>
+
+      {toolsOpen && (
+        <WebMcpToolsModal onClose={() => setToolsOpen(false)} />
+      )}
     </aside>
   )
 }
