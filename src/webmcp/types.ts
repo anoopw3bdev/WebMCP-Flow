@@ -67,12 +67,21 @@ export type ModelContext = {
   ) => Promise<unknown>
 }
 
-export function getModelContext(): ModelContext | null {
-  if (typeof document !== 'undefined' && 'modelContext' in document) {
-    return (document as unknown as { modelContext: ModelContext }).modelContext
+declare global {
+  interface Document {
+    modelContext?: ModelContext
   }
-  if (typeof navigator !== 'undefined' && 'modelContext' in navigator) {
-    return (navigator as unknown as { modelContext: ModelContext }).modelContext
+  interface Navigator {
+    modelContext?: ModelContext
+  }
+}
+
+export function getModelContext(): ModelContext | null {
+  if (typeof document !== 'undefined' && document.modelContext) {
+    return document.modelContext
+  }
+  if (typeof navigator !== 'undefined' && navigator.modelContext) {
+    return navigator.modelContext
   }
   return null
 }

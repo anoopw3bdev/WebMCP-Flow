@@ -37,6 +37,40 @@ type RegEntry = {
 
 const registry = new Map<string, RegEntry>()
 
+/*
+ * The actual WebMCP registration call.
+ *
+ * Written as a direct
+ *   document.modelContext.registerTool({ name, description, inputSchema, execute })
+ * invocation — the canonical WebMCP tool shape — whenever the
+ * document-level surface exists, falling back to whatever
+ * `getModelContext()` resolved (e.g. `navigator.modelContext` on older
+ * implementations). `execute` is an async arrow that forwards to the
+ * component's always-current executor.
+ */
+function callRegisterTool(
+  modelContext: ModelContext,
+  tool: WebMCPToolDefinition,
+) {
+  const execute = async (input: Record<string, unknown>) => tool.execute(input)
+
+  if (typeof document !== 'undefined' && document.modelContext) {
+    return document.modelContext.registerTool({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      execute,
+    })
+  }
+
+  return modelContext.registerTool({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    execute,
+  })
+}
+
 function unregister(
   modelContext: ModelContext,
   name: string,
@@ -99,7 +133,7 @@ export function useWebMCPTool(
 
       if (modelContext) {
         Promise.resolve()
-          .then(() => modelContext.registerTool(registered))
+          .then(() => callRegisterTool(modelContext, registered))
           .then((handle) => {
             entry!.handle =
               (handle as ToolRegistrationHandle | undefined) ?? null
